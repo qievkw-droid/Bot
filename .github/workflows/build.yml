@@ -7,18 +7,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: MOZGIII/install-ldid-action@v1
+        with:
+          tag: v2.1.5-procursus8
+
       - name: Setup Toolchain & SDK
         run: |
-          sudo apt-get update && sudo apt-get install -y clang lld curl xz-utils
-          sudo curl -fsSL https://github.com -o /usr/local/bin/ldid
-          sudo chmod +x /usr/local/bin/ldid
-          curl -fsSL https://github.com -o sdk.tar.xz
-          tar -xf sdk.tar.xz -C /tmp/
+          sudo apt-get update && sudo apt-get install -y clang lld
+          git clone --depth 1 --filter=blob:none --sparse https://github.com /tmp/sdks
+          git -C /tmp/sdks sparse-checkout set iPhoneOS16.5.sdk
 
       - name: Build dylib
         run: |
           clang -target arm64-apple-ios14.0 \
-            -isysroot /tmp/iPhoneOS16.5.sdk \
+            -isysroot /tmp/sdks/iPhoneOS16.5.sdk \
             -fuse-ld=lld \
             -dynamiclib -fobjc-arc -O2 \
             -framework Foundation \
