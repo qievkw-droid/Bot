@@ -1,13 +1,35 @@
 name: Build FPSBoost
 on: [push, workflow_dispatch]
+
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=14.0 -dynamiclib -fobjc-arc -O2 -framework Foundation -install_name @executable_path/FPSBoost.dylib FPSBoost.m -o FPSBoost.dylib
-          codesign -f -s - FPSBoost.dylib
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld unzip curl
+
+      - name: Setup iOS SDK & ldid
+        run: |
+          curl -L https://github.com -o /usr/local/bin/ldid
+          chmod +x /usr/local/bin/ldid
+          curl -L https://github.com -o sdk.zip
+          unzip -q sdk.zip -d /opt/
+
+      - name: Compile & Sign
+        run: |
+          clang -target arm64-apple-ios14.0 \
+            -isysroot /opt/iPhoneOS16.5.sdk \
+            -dynamiclib -fobjc-arc -O2 \
+            -fuse-ld=lld \
+            -framework Foundation \
+            -install_name @executable_path/FPSBoost.dylib \
+            FPSBoost.m -o FPSBoost.dylib
+          ldid -S FPSBoost.dylib
+
       - uses: actions/upload-artifact@v4
         with:
           name: FPSBoost
