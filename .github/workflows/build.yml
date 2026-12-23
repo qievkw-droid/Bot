@@ -7,24 +7,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Dependencies
+      - name: Setup Toolchain & SDK
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang lld unzip curl
+          sudo apt-get update && sudo apt-get install -y clang lld curl xz-utils
+          sudo curl -fsSL https://github.com -o /usr/local/bin/ldid
+          sudo chmod +x /usr/local/bin/ldid
+          curl -fsSL https://github.com -o sdk.tar.xz
+          tar -xf sdk.tar.xz -C /tmp/
 
-      - name: Setup iOS SDK & ldid
-        run: |
-          curl -L https://github.com -o /usr/local/bin/ldid
-          chmod +x /usr/local/bin/ldid
-          curl -L https://github.com -o sdk.zip
-          unzip -q sdk.zip -d /opt/
-
-      - name: Compile & Sign
+      - name: Build dylib
         run: |
           clang -target arm64-apple-ios14.0 \
-            -isysroot /opt/iPhoneOS16.5.sdk \
-            -dynamiclib -fobjc-arc -O2 \
+            -isysroot /tmp/iPhoneOS16.5.sdk \
             -fuse-ld=lld \
+            -dynamiclib -fobjc-arc -O2 \
             -framework Foundation \
             -install_name @executable_path/FPSBoost.dylib \
             FPSBoost.m -o FPSBoost.dylib
