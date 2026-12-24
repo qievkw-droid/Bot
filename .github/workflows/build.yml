@@ -1,33 +1,14 @@
 name: Build FPSBoost
 on: [push, workflow_dispatch]
-
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-
-      - uses: MOZGIII/install-ldid-action@v1
-        with:
-          tag: v2.1.5-procursus8
-
-      - name: Setup Toolchain & SDK
+      - name: Kompilieren
         run: |
-          sudo apt-get update && sudo apt-get install -y clang lld
-          git clone --depth 1 --filter=blob:none --sparse https://github.com /tmp/sdks
-          git -C /tmp/sdks sparse-checkout set iPhoneOS16.5.sdk
-
-      - name: Build dylib
-        run: |
-          clang -target arm64-apple-ios14.0 \
-            -isysroot /tmp/sdks/iPhoneOS16.5.sdk \
-            -fuse-ld=lld \
-            -dynamiclib -fobjc-arc -O2 \
-            -framework Foundation \
-            -install_name @executable_path/FPSBoost.dylib \
-            FPSBoost.m -o FPSBoost.dylib
-          ldid -S FPSBoost.dylib
-
+          xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=14.0 -dynamiclib -fobjc-arc -O2 -framework Foundation -install_name @executable_path/FPSBoost.dylib FPSBoost.m -o FPSBoost.dylib
+          codesign -f -s - FPSBoost.dylib
       - uses: actions/upload-artifact@v4
         with:
           name: FPSBoost
