@@ -5,20 +5,16 @@
 @implementation RagnarokDiagnostics
 
 + (void)logMessage:(NSString *)message {
-    NSArray *paths = NSSearchPathForDirectoriesInDomains(
+    NSString *documents = NSSearchPathForDirectoriesInDomains(
         NSDocumentDirectory,
         NSUserDomainMask,
         YES
-    );
+    ).firstObject;
 
-    NSString *documents = [paths firstObject];
-    NSString *filePath = [documents stringByAppendingPathComponent:@"diagnostics.txt"];
+    NSString *path = [documents stringByAppendingPathComponent:@"diagnostics.txt"];
 
-    NSString *timestamp = [NSString stringWithFormat:
-        @"[%@] %@\n",
-        [NSDate date],
-        message
-    ];
+    NSString *entry = [NSString stringWithFormat:
+        @"[%@] %@\n", [NSDate date], message];
 
     NSFileManager *manager = [NSFileManager defaultManager];
 
@@ -29,18 +25,46 @@
                                  error:nil];
     }
 
-    NSFileHandle *file = [NSFileHandle fileHandleForWritingAtPath:filePath];
+    NSFileHandle *file = [NSFileHandle fileHandleForWritingAtPath:path];
 
     if (file) {
         [file seekToEndOfFile];
-        [file writeData:[timestamp dataUsingEncoding:NSUTF8StringEncoding]];
+        [file writeData:[entry dataUsingEncoding:NSUTF8StringEncoding]];
         [file closeFile];
     } else {
-        [timestamp writeToFile:filePath
-                    atomically:YES
-                      encoding:NSUTF8StringEncoding
-                         error:nil];
+        [entry writeToFile:path
+                atomically:YES
+                  encoding:NSUTF8StringEncoding
+                     error:nil];
     }
+}
+
++ (void)checkBackend {
+    [self logMessage:@"Starting backend diagnostic"];
+
+    NSURL *url = [NSURL URLWithString:
+        @"https://ragnarok-plum.vercel.app/api/health"];
+
+    NSURLSessionDataTask *task =
+    [[NSURLSession sharedSession]
+        dataTaskWithURL:url
+        completionHandler:^(NSData *data,
+                            NSURLResponse *response,
+                            NSError *error) {
+
+        if (error) {
+            [self logMessage:error.localizedDescription];
+            return;
+        }
+
+        NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
+
+        [self logMessage:
+            [NSString stringWithFormat:@"HTTP status: %ld",
+             (long)http.statusCode]];
+    }];
+
+    [task resume];
 }
 
 @end
