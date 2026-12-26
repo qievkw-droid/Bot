@@ -10,43 +10,88 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ragnarok-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    name: iOS Diagnostics Build
+    name: Build iOS Diagnostics
     runs-on: macos-15
 
     env:
       THEOS: ${{ github.workspace }}/theos
 
     steps:
+      # 1. Repository laden
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # 2. Abhängigkeiten installieren
       - name: Install Dependencies
         run: |
           brew update
-          brew install make ldid
+          brew install ldid
 
+      # 3. Theos installieren oder vorhandene Installation verwenden
       - name: Install Theos
         run: |
-          git clone --recursive \
-            https://github.com/theos/theos.git \
-            "$THEOS"
+          if [ ! -f "$THEOS/makefiles/master/rules.mk" ]; then
+            rm -rf "$THEOS"
+            git clone --recursive \
+              https://github.com/theos/theos.git \
+              "$THEOS"
+          fi
 
+          test -f "$THEOS/makefiles/master/rules.mk"
+
+      # 4. SDK installieren oder vorhandenes SDK verwenden
       - name: Install iOS SDK
         run: |
-          git clone --depth 1 \
-            https://github.com/theos/sdks.git \
-            "$THEOS/sdks"
+          mkdir -p "$THEOS"
 
-      - name: Verify SDK
-        run: |
+          if ! find "$THEOS/sdks" \
+            -maxdepth 1 \
+            -type d \
+            -name 'iPhoneOS*.sdk' \
+            2>/dev/null | grep -q .; then
+
+            rm -rf "$THEOS/sdks"
+
+            git clone --depth 1 \
+              https://github.com/theos/sdks.git \
+              "$THEOS/sdks"
+          fi
+
+          echo "Installed SDKs:"
           find "$THEOS/sdks" \
             -maxdepth 1 \
             -type d \
             -name 'iPhoneOS*.sdk'
 
-      - name: Verify Project Files
+      # 5. Toolchain überprüfen
+      - name: Verify Toolchain
+        run: |
+          echo "Checking Theos..."
+          test -f "$THEOS/makefiles/master/rules.mk"
+
+          echo "Checking SDK..."
+          SDK=$(find "$THEOS/sdks" \
+            -maxdepth 1 \
+            -type d \
+            -name 'iPhoneOS*.sdk' | head -n 1)
+
+          if [ -z "$SDK" ]; then
+            echo "ERROR: iPhoneOS SDK missing."
+            exit 1
+          fi
+
+          echo "Using SDK: $SDK"
+          echo "Checking ldid..."
+          command -v ldid
+
+      # 6. Projektdateien überprüfen
+      - name: Verify Project
         run: |
           test -f Makefile
           test -f Diagnostics/Diagnostics.h
@@ -54,12 +99,16 @@ jobs:
           test -f Diagnostics/NetworkCheck.mm
           test -f Diagnostics/Entry.mm
 
-      - name: Build
+          echo "All project files found."
+
+      # 7. Build starten
+      - name: Build Dylib
         run: |
-          make clean || true
+          make clean
           make
 
-      - name: Collect Dylib
+      # 8. Ergebnis überprüfen
+      - name: Collect Build
         run: |
           mkdir -p build
 
@@ -73,8 +122,10 @@ jobs:
             exit 1
           fi
 
+          echo "Build successful:"
           ls -lah build
 
+      # 9. Ergebnis hochladen
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
