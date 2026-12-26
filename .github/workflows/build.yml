@@ -2,46 +2,30 @@
 name: Ragnarok Diagnostics Build
 
 on:
-  workflow_dispatch:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    name: iOS Diagnostics Build
+    runs-on: macos-15
 
     env:
       THEOS: ${{ github.workspace }}/theos
 
     steps:
-      - name: Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Install Dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            git curl clang make perl python3 \
-            libplist-utils unzip wget
-
-      - name: Install ldid
-        run: |
-          echo "Downloading ldid..."
-          wget -q \
-            https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64 \
-            -O /tmp/ldid
-
-          if ! file /tmp/ldid | grep -q ELF; then
-            echo "ERROR: Downloaded file is not a Linux executable."
-            exit 1
-          fi
-
-          sudo install -m 755 /tmp/ldid /usr/local/bin/ldid
-          ldid -h || true
+          brew update
+          brew install make ldid
 
       - name: Install Theos
         run: |
@@ -49,14 +33,11 @@ jobs:
             https://github.com/theos/theos.git \
             "$THEOS"
 
-      - name: Install SDK
+      - name: Install iOS SDK
         run: |
-          rm -rf "$THEOS/sdks"
           git clone --depth 1 \
             https://github.com/theos/sdks.git \
             "$THEOS/sdks"
-
-          find "$THEOS/sdks" -maxdepth 1 -type d
 
       - name: Verify SDK
         run: |
@@ -65,7 +46,7 @@ jobs:
             -type d \
             -name 'iPhoneOS*.sdk'
 
-      - name: Verify Sources
+      - name: Verify Project Files
         run: |
           test -f Makefile
           test -f Diagnostics/Diagnostics.h
@@ -78,12 +59,21 @@ jobs:
           make clean || true
           make
 
-      - name: Collect Files
+      - name: Collect Dylib
         run: |
           mkdir -p build
-          find .theos/obj -type f -name '*.dylib' -exec cp {} build/ \;
 
-          test -n "$(ls -A build)"
+          find .theos/obj \
+            -type f \
+            -name '*.dylib' \
+            -exec cp {} build/ \;
+
+          if [ -z "$(ls -A build)" ]; then
+            echo "ERROR: No dylib generated."
+            exit 1
+          fi
+
+          ls -lah build
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
@@ -91,3 +81,4 @@ jobs:
           name: Ragnarok-Diagnostics
           path: build/*.dylib
           if-no-files-found: error
+          retention-days: 7
