@@ -13,7 +13,7 @@ permissions:
 jobs:
   build:
     name: Build iOS arm64
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
 
     env:
       THEOS: ${{ github.workspace }}/theos
