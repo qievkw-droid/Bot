@@ -3,43 +3,76 @@ name: Build Ragnarok Diagnostics
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    name: Build iOS arm64 dylib
+    name: Build iOS arm64
     runs-on: macos-latest
 
     env:
       THEOS: ${{ github.workspace }}/theos
 
     steps:
-      - name: Checkout project
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Install Theos
         run: |
-          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          if [ ! -d "$THEOS/makefiles" ]; then
+            git clone --recursive \
+              https://github.com/theos/theos.git "$THEOS"
+          else
+            echo "Theos already exists."
+          fi
 
       - name: Install iOS SDKs
         run: |
-          git clone https://github.com/theos/sdks.git "$THEOS/sdks"
+          if [ ! -d "$THEOS/sdks" ]; then
+            git clone https://github.com/theos/sdks.git "$THEOS/sdks"
+          else
+            echo "SDK directory already exists."
+          fi
 
-      - name: Build dylib
+          echo "Available SDKs:"
+          find "$THEOS/sdks" -maxdepth 1 -type d
+
+      - name: Verify Project Files
+        run: |
+          test -f Makefile
+          test -f Diagnostics/Diagnostics.h
+          test -f Diagnostics/Logger.mm
+          test -f Diagnostics/NetworkCheck.mm
+          test -f Diagnostics/Entry.mm
+
+      - name: Build Dylib
         run: |
           make clean || true
           make
 
-      - name: Collect build output
+      - name: Find Build Output
         run: |
           mkdir -p build
-          find .theos/obj -name "*.dylib" -exec cp {} build/ \;
+
+          find .theos/obj -name "*.dylib" \
+            -exec cp {} build/ \;
+
+          if [ -z "$(ls -A build)" ]; then
+            echo "ERROR: No dylib was generated."
+            exit 1
+          fi
+
           ls -lah build
 
-      - name: Upload dylib
+      - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Ragnarok-Diagnostics-iOS
           path: build/*.dylib
           if-no-files-found: error
+          retention-days: 7
