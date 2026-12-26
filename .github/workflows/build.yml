@@ -1,5 +1,5 @@
 
-name: Build Ragnarok Diagnostics
+name: Ragnarok Diagnostics Build
 
 on:
   push:
@@ -12,8 +12,8 @@ permissions:
 
 jobs:
   build:
-    name: Build iOS arm64
-    runs-on: ubuntu-latest
+    name: iOS Diagnostics Build
+    runs-on: ubuntu-24.04
 
     env:
       THEOS: ${{ github.workspace }}/theos
@@ -22,27 +22,52 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            git \
+            curl \
+            clang \
+            make \
+            perl \
+            python3 \
+            libplist-utils \
+            ldid
+
       - name: Install Theos
         run: |
-          if [ ! -d "$THEOS/makefiles" ]; then
-            git clone --recursive \
-              https://github.com/theos/theos.git "$THEOS"
-          else
-            echo "Theos already exists."
-          fi
+          git clone --recursive \
+            https://github.com/theos/theos.git \
+            "$THEOS"
 
-      - name: Install iOS SDKs
+      - name: Install iOS SDK Repository
         run: |
-          if [ ! -d "$THEOS/sdks" ]; then
-            git clone https://github.com/theos/sdks.git "$THEOS/sdks"
-          else
-            echo "SDK directory already exists."
+          rm -rf "$THEOS/sdks"
+
+          git clone --depth 1 \
+            https://github.com/theos/sdks.git \
+            "$THEOS/sdks"
+
+      - name: Verify iOS SDK
+        run: |
+          echo "Checking SDK installation..."
+
+          find "$THEOS/sdks" \
+            -maxdepth 1 \
+            -type d \
+            -name 'iPhoneOS*.sdk' \
+            -print
+
+          if ! find "$THEOS/sdks" \
+            -maxdepth 1 \
+            -type d \
+            -name 'iPhoneOS*.sdk' | grep -q .; then
+            echo "ERROR: No iPhoneOS SDK found."
+            exit 1
           fi
 
-          echo "Available SDKs:"
-          find "$THEOS/sdks" -maxdepth 1 -type d
-
-      - name: Verify Project Files
+      - name: Verify Project
         run: |
           test -f Makefile
           test -f Diagnostics/Diagnostics.h
@@ -50,29 +75,31 @@ jobs:
           test -f Diagnostics/NetworkCheck.mm
           test -f Diagnostics/Entry.mm
 
-      - name: Build Dylib
+      - name: Build
         run: |
-          make clean || true
+          make clean
           make
 
-      - name: Find Build Output
+      - name: Check Output
         run: |
           mkdir -p build
 
-          find .theos/obj -name "*.dylib" \
+          find .theos/obj \
+            -type f \
+            -name '*.dylib' \
             -exec cp {} build/ \;
 
           if [ -z "$(ls -A build)" ]; then
-            echo "ERROR: No dylib was generated."
+            echo "ERROR: No dylib generated."
             exit 1
           fi
 
           ls -lah build
 
-      - name: Upload Build Artifact
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ragnarok-Diagnostics-iOS
+          name: Ragnarok-Diagnostics
           path: build/*.dylib
           if-no-files-found: error
           retention-days: 7
