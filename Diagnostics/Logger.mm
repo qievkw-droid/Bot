@@ -1,58 +1,46 @@
+
 #import "Diagnostics.h"
+#import <Foundation/Foundation.h>
 
 @implementation RagnarokDiagnostics
 
-+ (NSString *)logPath {
-    NSString *directory =
-        NSSearchPathForDirectoriesInDomains(
-            NSDocumentDirectory,
-            NSUserDomainMask,
-            YES
-        ).firstObject;
++ (void)logMessage:(NSString *)message {
+    NSArray *paths = NSSearchPathForDirectoriesInDomains(
+        NSDocumentDirectory,
+        NSUserDomainMask,
+        YES
+    );
 
-    return [directory stringByAppendingPathComponent:
-            @"diagnostics.txt"];
-}
+    NSString *documents = [paths firstObject];
+    NSString *filePath = [documents stringByAppendingPathComponent:@"diagnostics.txt"];
 
-+ (void)log:(NSString *)message {
+    NSString *timestamp = [NSString stringWithFormat:
+        @"[%@] %@\n",
+        [NSDate date],
+        message
+    ];
 
-    NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
-    formatter.dateFormat = @"yyyy-MM-dd HH:mm:ss";
+    NSFileManager *manager = [NSFileManager defaultManager];
 
-    NSString *timestamp =
-        [formatter stringFromDate:[NSDate date]];
-
-    NSString *entry = [NSString stringWithFormat:
-        @"[%@] %@\n", timestamp, message];
-
-    NSString *path = [self logPath];
-
-    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
-        NSString *header =
-            @"RAGNAROK DIAGNOSTICS\n----------------------------\n";
-
-        [header writeToFile:path
-                 atomically:YES
-                   encoding:NSUTF8StringEncoding
-                      error:nil];
+    if (![manager fileExistsAtPath:documents]) {
+        [manager createDirectoryAtPath:documents
+           withIntermediateDirectories:YES
+                            attributes:nil
+                                 error:nil];
     }
 
-    NSFileHandle *handle =
-        [NSFileHandle fileHandleForWritingAtPath:path];
+    NSFileHandle *file = [NSFileHandle fileHandleForWritingAtPath:filePath];
 
-    if (handle) {
-        [handle seekToEndOfFile];
-
-        [handle writeData:
-            [entry dataUsingEncoding:NSUTF8StringEncoding]];
-
-        [handle closeFile];
+    if (file) {
+        [file seekToEndOfFile];
+        [file writeData:[timestamp dataUsingEncoding:NSUTF8StringEncoding]];
+        [file closeFile];
+    } else {
+        [timestamp writeToFile:filePath
+                    atomically:YES
+                      encoding:NSUTF8StringEncoding
+                         error:nil];
     }
-}
-
-+ (void)start {
-    [self log:@"Diagnostic started"];
-    [self log:@"Logger initialized"];
 }
 
 @end
