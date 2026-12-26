@@ -33,7 +33,49 @@ jobs:
             perl \
             python3 \
             libplist-utils \
-            ldid
+            unzip
+
+      - name: Install ldid
+        run: |
+          python3 - <<'PY'
+          import json
+          import urllib.request
+
+          url = "https://api.github.com/repos/ProcursusTeam/ldid/releases/latest"
+          request = urllib.request.Request(
+              url,
+              headers={"User-Agent": "GitHub-Actions"}
+          )
+
+          with urllib.request.urlopen(request) as response:
+              release = json.load(response)
+
+          assets = release.get("assets", [])
+          candidates = [
+              asset for asset in assets
+              if "linux" in asset["name"].lower()
+              and ("x86_64" in asset["name"].lower()
+                   or "amd64" in asset["name"].lower())
+          ]
+
+          if not candidates:
+              raise SystemExit("No compatible Linux x86_64 ldid release found.")
+
+          asset = candidates[0]
+          download = urllib.request.Request(
+              asset["browser_download_url"],
+              headers={"User-Agent": "GitHub-Actions"}
+          )
+
+          with urllib.request.urlopen(download) as response:
+              data = response.read()
+
+          with open("/tmp/ldid", "wb") as file:
+              file.write(data)
+          PY
+
+          sudo install -m 755 /tmp/ldid /usr/local/bin/ldid
+          ldid -h || true
 
       - name: Install Theos
         run: |
@@ -41,7 +83,7 @@ jobs:
             https://github.com/theos/theos.git \
             "$THEOS"
 
-      - name: Install iOS SDK Repository
+      - name: Install iOS SDK
         run: |
           rm -rf "$THEOS/sdks"
 
@@ -49,16 +91,11 @@ jobs:
             https://github.com/theos/sdks.git \
             "$THEOS/sdks"
 
-      - name: Verify iOS SDK
+          echo "Available SDKs:"
+          find "$THEOS/sdks" -maxdepth 1 -type d -name '*.sdk'
+
+      - name: Verify SDK
         run: |
-          echo "Checking SDK installation..."
-
-          find "$THEOS/sdks" \
-            -maxdepth 1 \
-            -type d \
-            -name 'iPhoneOS*.sdk' \
-            -print
-
           if ! find "$THEOS/sdks" \
             -maxdepth 1 \
             -type d \
@@ -67,7 +104,7 @@ jobs:
             exit 1
           fi
 
-      - name: Verify Project
+      - name: Verify Project Files
         run: |
           test -f Makefile
           test -f Diagnostics/Diagnostics.h
@@ -77,10 +114,10 @@ jobs:
 
       - name: Build
         run: |
-          make clean
+          make clean || true
           make
 
-      - name: Check Output
+      - name: Collect Build
         run: |
           mkdir -p build
 
@@ -90,7 +127,7 @@ jobs:
             -exec cp {} build/ \;
 
           if [ -z "$(ls -A build)" ]; then
-            echo "ERROR: No dylib generated."
+            echo "ERROR: No dylib was generated."
             exit 1
           fi
 
